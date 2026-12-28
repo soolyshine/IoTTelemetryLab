@@ -1,19 +1,34 @@
 using IoTTelemetryLab.Models;
 using IoTTelemetryLab.Processing;
+
 namespace IoTTelemetryLab.Data;
+
 public static class DeviceSeeder
 {
-    private static readonly string[] Directions = { "N", "E", "S", "W" };
-    public static void SeedDevice(AppDbContext context, string name, int count, double min, double max)
+    private static readonly string[] Directions = ["N", "E", "S", "W"];
+
+    public static async Task<int> SeedAsync(
+        ITelemetryRepository repository,
+        string deviceName,
+        int readingCount,
+        double minValue,
+        double maxValue,
+        CancellationToken ct = default)
     {
-        var device = new Device { Name = name };
-        var readings = TelemetryCleaner.RemoveInvalid(TelemetryGenerator.GenerateRawBatch(name, count, min, max));
-        foreach (var reading in readings)
-            device.Records.Add(new TelemetryRecord {
-                Value = reading.Value, Timestamp = reading.Timestamp,
-                Direction = Directions[Random.Shared.Next(Directions.Length)]
-            });
-        context.Devices.Add(device);
-        context.SaveChanges();
+        var device = await repository.AddDeviceAsync(deviceName, ct);
+
+        var raw = TelemetryGenerator.GenerateRawBatch(
+            deviceName, readingCount, minValue, maxValue);
+        var cleaned = TelemetryCleaner.RemoveInvalid(raw).ToList();
+
+        var records = cleaned.Select(reading => new TelemetryRecord
+        {
+            Value = reading.Value,
+            Timestamp = reading.Timestamp,
+            Direction = Directions[Random.Shared.Next(Directions.Length)]
+        }).ToList();
+
+        await repository.AddReadingsAsync(device.Id, records, ct);
+        return records.Count;
     }
 }
