@@ -1,77 +1,59 @@
-﻿using IoTTelemetryLab.Models;
+using System.Text;
 using IoTTelemetryLab.Data;
+using IoTTelemetryLab.Evaluation;
+using IoTTelemetryLab.Models;
+using IoTTelemetryLab.Monitoring;
+using IoTTelemetryLab.Monitoring.Subscribers;
 using IoTTelemetryLab.Processing;
 
-Console.OutputEncoding = System.Text.Encoding.UTF8;
+Console.OutputEncoding = Encoding.UTF8;
+const SensorType sensorType = SensorType.Ph;
+const string deviceId = "PH-001";
 
-// Тип датчика та його ідентифікатор
-const string deviceId = "WIND-001";
-const SensorType sensorType = SensorType.WindSpeed;
+// Завдання А: реєстрація класу-стратегії.
+var registry = EvaluatorSetup.CreateDefaultRegistry();
+registry.Register(sensorType, new PhEvaluator());
 
-// Генерація сирих даних
-var rawData = TelemetryGenerator.GenerateRawBatch(
-    deviceId,
-    count: 100,
-    minValue: 0,
-    maxValue: 35);
-
-Console.WriteLine("=== ГЕНЕРАЦІЯ ТЕЛЕМЕТРІЇ ===");
-Console.WriteLine($"Отримано показів: {rawData.Count}");
-
-// Очищення даних
+// Генерація pH у діапазоні 0–14 (обрано для демонстрації всіх статусів).
+var rawData = TelemetryGenerator.GenerateRawBatch(deviceId, 100, 0, 14);
 var cleaned = TelemetryCleaner.RemoveInvalid(rawData).ToList();
+Console.WriteLine("=== ГЕНЕРАЦІЯ ТА ОЧИЩЕННЯ ===");
+Console.WriteLine($"Отримано: {rawData.Count}, коректних: {cleaned.Count}");
 
-Console.WriteLine("\n=== ОЧИЩЕННЯ ===");
-Console.WriteLine($"Після очищення: {cleaned.Count}");
-Console.WriteLine($"Видалено: {rawData.Count - cleaned.Count}");
+Console.WriteLine("\n=== ЗАВДАННЯ А: СТРАТЕГІЯ pH ===");
+foreach (double value in new[] { 5.0, 5.5, 6.0, 7.0, 8.0, 8.5, 9.0 })
+    Console.WriteLine($"pH {value:F1}: {registry.Evaluate(sensorType, value)}");
 
-// Визначення статусів
-Console.WriteLine("\n=== СТАТУСИ ДАТЧИКА ===");
-
-foreach (var reading in cleaned)
+// Завдання Б: реєстрація еквівалентної лямбди.
+var delegateRegistry = EvaluatorSetup.CreateDefaultRegistry();
+delegateRegistry.Register(sensorType, value => value switch
 {
-    var status = StatusEvaluator.Evaluate(
-        sensorType,
-        reading.Value);
+    < 5.5 or > 8.5 => SafetyStatus.Critical,
+    < 6.0 or > 8.0 => SafetyStatus.Warning,
+    _ => SafetyStatus.Normal
+});
 
-    Console.WriteLine(
-        $"Швидкість: {reading.Value:F2} м/с | Статус: {status}");
-}
+bool identical = cleaned.All(r =>
+    registry.Evaluate(sensorType, r.Value) ==
+    delegateRegistry.Evaluate(sensorType, r.Value));
+Console.WriteLine("\n=== ЗАВДАННЯ Б: FUNC ===");
+Console.WriteLine($"Клас і Func дають однакові результати: {identical}");
 
-// Загальна статистика
-double average = cleaned.Average(r => r.Value);
-double min = cleaned.Min(r => r.Value);
-double max = cleaned.Max(r => r.Value);
+// Монітор та три незалежні підписники.
+var monitor = new TelemetryMonitor(registry, sensorType);
+var alerts = new ConsoleAlertSubscriber();
+var counter = new CriticalCounterSubscriber();
+var timeSubscriber = new CriticalTimeSubscriber();
+monitor.OnStatusEvaluated += alerts.OnStatusEvaluated;
+monitor.OnStatusEvaluated += counter.OnStatusEvaluated;
+monitor.OnStatusEvaluated += timeSubscriber.OnStatusEvaluated;
 
-Console.WriteLine("\n=== ЗАГАЛЬНА АНАЛІТИКА ===");
-Console.WriteLine($"Середня швидкість: {average:F2} м/с");
-Console.WriteLine($"Мінімальна швидкість: {min:F2} м/с");
-Console.WriteLine($"Максимальна швидкість: {max:F2} м/с");
+Console.WriteLine("\n=== МОНІТОРИНГ ТА ПРОМІЖКИ МІЖ CRITICAL ===");
+monitor.ProcessBatch(cleaned);
 
-// Підрахунок статусів
-int normalCount = TelemetryAnalytics.CountByStatus(
-    cleaned, sensorType, SafetyStatus.Normal);
-
-int warningCount = TelemetryAnalytics.CountWarningReadings(
-    cleaned, sensorType);
-
-int criticalCount = TelemetryAnalytics.CountByStatus(
-    cleaned, sensorType, SafetyStatus.Critical);
-
-Console.WriteLine("\n=== КІЛЬКІСТЬ СТАТУСІВ ===");
-Console.WriteLine($"Normal: {normalCount}");
-Console.WriteLine($"Warning: {warningCount}");
-Console.WriteLine($"Critical: {criticalCount}");
-
-// Індивідуальне завдання
-Console.WriteLine("\n=== ІНДИВІДУАЛЬНЕ ЗАВДАННЯ ===");
-Console.WriteLine(
-    $"Кількість показів у діапазоні Warning: {warningCount}");
-
-// П'ять найбільших показів
-Console.WriteLine("\n=== ТОП-5 ШВИДКОСТЕЙ ВІТРУ ===");
-
-foreach (var reading in TelemetryAnalytics.TopReadings(cleaned, 5))
-{
-    Console.WriteLine($"{reading.Value:F2} м/с");
-}
+int postCount = TelemetryAnalytics.CountByStatus(
+    cleaned, sensorType, SafetyStatus.Critical, registry);
+Console.WriteLine("\n=== ПІДСУМКИ ===");
+Console.WriteLine($"Critical через подію: {counter.CriticalCount}");
+Console.WriteLine($"Critical через LINQ: {postCount}");
+Console.WriteLine($"Результати збігаються: {counter.CriticalCount == postCount}");

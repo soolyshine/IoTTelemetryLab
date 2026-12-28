@@ -1,46 +1,30 @@
-﻿using IoTTelemetryLab.Models;
+using IoTTelemetryLab.Models;
+using IoTTelemetryLab.Evaluation;
 
 namespace IoTTelemetryLab.Processing;
 
-/// <summary>
-/// Виконує аналітичну обробку очищених телеметричних даних.
-/// </summary>
 public static class TelemetryAnalytics
 {
-    /// <summary>
-    /// Підраховує кількість вимірювань із заданим статусом.
-    /// </summary>
     public static int CountByStatus(
         IEnumerable<TelemetryReading> readings,
         SensorType type,
-        SafetyStatus target)
+        SafetyStatus target,
+        SensorEvaluatorRegistry registry)
     {
-        return readings.Count(r =>
-            StatusEvaluator.Evaluate(type, r.Value) == target);
+        return readings.Count(r => registry.Evaluate(type, r.Value) == target);
     }
 
-    /// <summary>
-    /// Підраховує кількість показів у діапазоні Warning.
-    /// Використовує LINQ Count для фільтрації за статусом.
-    /// </summary>
     public static int CountWarningReadings(
         IEnumerable<TelemetryReading> readings,
-        SensorType type)
+        SensorType type,
+        SensorEvaluatorRegistry registry)
     {
-        return readings.Count(r =>
-            StatusEvaluator.Evaluate(type, r.Value)
-            == SafetyStatus.Warning);
+        return CountByStatus(readings, type, SafetyStatus.Warning, registry);
     }
 
-    /// <summary>
-    /// Повертає п'ять найбільших показів швидкості вітру.
-    /// </summary>
     public static IEnumerable<TelemetryReading> TopReadings(
-        IEnumerable<TelemetryReading> readings,
-        int count)
+        IEnumerable<TelemetryReading> readings, int count)
     {
-        return readings
-            .OrderByDescending(r => r.Value)
-            .Take(count);
+        return readings.OrderByDescending(r => r.Value).Take(count);
     }
 }
