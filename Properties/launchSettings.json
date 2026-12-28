@@ -1,0 +1,8 @@
+{
+  "profiles": {
+    "IoTTelemetryLab": {
+      "commandName": "Project",
+      "hotReloadEnabled": false
+    }
+  }
+}
