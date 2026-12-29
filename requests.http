@@ -1,70 +1,188 @@
 @host = http://localhost:5080
+@validValue = 25
+
+### 0.1 Вхід адміністратора
+# @name loginAdmin
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "admin", "password": "Admin#12345" }
+
+### 0.2 Вхід звичайного користувача
+# @name loginUser
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "user", "password": "User#12345" }
+
+### 0.3 Вхід оператора
+# @name loginOperator
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "operator", "password": "Operator#12345" }
 
 ### 1. Список пристроїв (200)
 GET {{host}}/api/devices
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
 ### 2. Один пристрій (200)
 GET {{host}}/api/devices/1
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
 ### 3. Неіснуючий пристрій (404)
 GET {{host}}/api/devices/9999
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 4. Некоректний Id (404 від маршрутизації :int)
+### 4. Некоректний Id (404)
 GET {{host}}/api/devices/abc
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 5. Створення пристрою (201)
+### 5. Створення пристрою адміністратором (201)
 POST {{host}}/api/devices
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
 { "name": "sensor-new" }
 
 ### 6. Дублікат назви (409)
 POST {{host}}/api/devices
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
 { "name": "sensor-new" }
 
 ### 7. Порожня назва (400)
 POST {{host}}/api/devices
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
 { "name": "    " }
 
-### 8. Перейменування (204; Id замінити на фактичний)
+### 8. Перейменування (204)
 PUT {{host}}/api/devices/4
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
 { "name": "sensor-new-renamed" }
 
-### 9. Покази пристрою, останні 5
+### 9. Покази пристрою
 GET {{host}}/api/devices/1/readings?take=5
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 10. Один показ (Id замінити на фактичний)
+### 10. Один показ
 GET {{host}}/api/devices/1/readings/1
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 11. Додавання показу (201; Direction за умовою ЛР5 поки порожній)
+### 11. Додавання показу адміністратором (201)
 POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
-{ "value": 25.5 }
+{ "value": {{validValue}}, "direction": "S" }
 
 ### 12. Показ для неіснуючого пристрою (404)
 POST {{host}}/api/devices/9999/readings
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 Content-Type: application/json
 
-{ "value": 25.5 }
+{ "value": {{validValue}}, "direction": "N" }
 
-### 13. Видалення пристрою (204, потім повторно 404; Id замінити на фактичний)
+### 13. Видалення пристрою (204; Id замінити на фактичний)
 DELETE {{host}}/api/devices/4
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
 
-### 14. Коротке замикання Middleware
-GET {{host}}/ping
-
-### 15. Варіант 8 / Завдання А: статистика за напрямками
+### 14. Статистика за напрямками
 GET {{host}}/api/stats/directions
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 16. Варіант 8 / Завдання Б: статистика пристроїв для напрямку N
+### 15. Статистика пристроїв для напрямку N
 GET {{host}}/api/devices/direction-stats?direction=N
+Authorization: Bearer {{loginUser.response.body.$.token}}
 
-### 17. Варіант 8 / Завдання Б: порожня вибірка (200, Count=0, AverageSpeed=null)
+### 16. Порожня вибірка
 GET {{host}}/api/devices/direction-stats?direction=UNKNOWN
+Authorization: Bearer {{loginUser.response.body.$.token}}
+
+### 17. Без токена -> 401
+GET {{host}}/api/devices
+
+### 18. Невірний пароль -> 401
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "userName": "admin", "password": "wrong" }
+
+### 19. User читає -> 200
+GET {{host}}/api/devices
+Authorization: Bearer {{loginUser.response.body.$.token}}
+
+### 20. User створює пристрій -> 403
+POST {{host}}/api/devices
+Authorization: Bearer {{loginUser.response.body.$.token}}
+Content-Type: application/json
+
+{ "name": "from-user" }
+
+### 21. Operator, напрямок S поза Scope -> 403
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginOperator.response.body.$.token}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "direction": "S" }
+
+### 22. Operator, напрямок N у Scope -> 201
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginOperator.response.body.$.token}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "direction": "N" }
+
+### 23. Admin, напрямок W -> 201
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "direction": "W" }
+
+### 24. Недопустимий напрямок -> 400
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "value": {{validValue}}, "direction": "NW" }
+
+### 25. Відсутнє значення -> 400
+POST {{host}}/api/devices/1/readings
+Authorization: Bearer {{loginAdmin.response.body.$.token}}
+Content-Type: application/json
+
+{ "direction": "N" }
+
+### 26. take поза діапазоном -> 400
+GET {{host}}/api/devices/1/readings?take=1000
+Authorization: Bearer {{loginUser.response.body.$.token}}
+
+### 27. Реєстрація: паролі не збігаються -> 400
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd2" }
+
+### 28. Реєстрація: короткий пароль -> 400
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "abc1", "confirmPassword": "abc1" }
+
+### 29. Реєстрація: успіх -> 201, роль User
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd1" }
+
+### 30. Повторна реєстрація -> 409
+POST {{host}}/api/auth/register
+Content-Type: application/json
+
+{ "userName": "newuser", "password": "Passw0rd1", "confirmPassword": "Passw0rd1" }

@@ -74,9 +74,9 @@ public sealed class TelemetryRepository : ITelemetryRepository
         _context.Records.AsNoTracking()
             .FirstOrDefaultAsync(r => r.DeviceId == deviceId && r.Id == readingId, ct);
 
-    public async Task<TelemetryRecord> AddReadingAsync(int deviceId, double value, DateTime timestamp, CancellationToken ct = default)
+    public async Task<TelemetryRecord> AddReadingAsync(int deviceId, double value, DateTime timestamp, string direction, CancellationToken ct = default)
     {
-        var record = new TelemetryRecord { DeviceId = deviceId, Value = value, Timestamp = timestamp };
+        var record = new TelemetryRecord { DeviceId = deviceId, Value = value, Timestamp = timestamp, Direction = direction };
         _context.Records.Add(record);
         await _context.SaveChangesAsync(ct);
         return record;
